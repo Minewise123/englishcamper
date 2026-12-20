@@ -145,7 +145,7 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function applyVi(){document.body.classList.toggle('viOn',!!S.vi);const b=$('#hVi');if(b){b.classList.toggle('on',!!S.vi);b.title=S.vi?'Đang bật chú thích tiếng Việt (bấm để tắt)':'Đang tắt chú thích tiếng Việt (bấm để bật)'}}
 function setLevel(i){S.level=i;if(!S.viManual)S.vi=(i===0);save();applyVi()}
 let run=newRun();
-function newRun(){return {retries:0,hints:0,whys:0,breaths:0,plays:0,gem:{},done:{},finaled:false,started:false}}
+function newRun(){return {retries:0,hints:0,whys:0,breaths:0,plays:0,gem:{},done:{},finaled:false,started:false,doors:{},active:0,tl:0,recorded:false}}
 const LV=['Easy','Medium','Challenge'],LVV=['Khởi động','Vững vàng','Thử thách'];
 const LVD=['Words and labels are shown. The Vietnamese helper is on.','Listen first. Words show only if you ask for a hint.','No labels. Eye colour too. Listen carefully and say it out loud.'];
 const LVDV=['Chữ và nhãn hiện sẵn, có chú thích tiếng Việt.','Nghe trước, chữ chỉ hiện khi xin gợi ý.','Không nhãn, thêm màu mắt, nghe kỹ và nói to.'];
@@ -322,7 +322,36 @@ function owl(en,vi,o){const eEl=h('span',{},en),vEl=h('span',{class:'vig'},vi||'
 function dots(n,i){return h('div',{class:'dots'},Array.from({length:n},(_,k)=>h('i',{class:k<i?'on':k===i?'cur':''})))}
 function whyChip(q,a){const p=h('p',{style:'display:none'},a);const b=h('button',{},'💡 Why? '+q);b.addEventListener('click',()=>{const open=p.style.display==='none';p.style.display=open?'block':'none';if(open){run.whys++;gain('hieu');sfx.pop()}});return h('div',{class:'why'},b,p)}
 function pillGroup(lab,opts,get,set){const wrap=h('div',{class:'grp'});wrap.append(h('b',{},lab[0],lab[1]?V(lab[1]):null));const box=h('div',{class:'pills'});wrap.append(box);const draw=()=>{box.innerHTML='';opts.forEach(o=>box.append(h('button',{class:'pill'+(get()===o[0]?' sel':''),onclick:()=>{sfx.pop();set(o[0]);draw()}},o[0],h('small',{class:'vig'},o[1]))))};draw();wrap.redraw=draw;return wrap}
-function solved(st){if(st.miss>0)gain('ben');if(st.hinted)gain('thich')}
+
+/* ========= theo dõi cho cô (chỉ nằm trên máy, bé tự bấm chép mới gửi đi) ========= */
+const DN={m1:'Who is it?',m2:'Hair and eyes',m3:'Family detective',m4:"Where's Billy?"};
+function dr(id){id=id||cur;if(!DN[id])return null;return run.doors[id]||(run.doors[id]={n:0,tot:0,miss:0,hints:0,sec:0,items:{}})}
+function startDoor(id,N){const d=dr(id);d.n=0;d.tot=N}
+function bumpMiss(item){run.retries++;const d=dr();if(d){d.miss++;if(item)d.items[item]=(d.items[item]||0)+1}}
+function bumpHint(item){run.hints++;const d=dr();if(d){d.hints++;if(item)d.items[item]=(d.items[item]||0)+1}}
+function lbl(k){return CAST[k]&&CAST[k].kid?NAME[k]:ROLE[k]}
+document.addEventListener('pointerdown',()=>{if(!run.started)return;const n=Date.now();if(run.tl&&n-run.tl<90000){const dt=n-run.tl;run.active+=dt;const d=dr();if(d)d.sec+=dt/1000}run.tl=n},true);
+function buildSummary(){
+  const fm=sec=>{const m=Math.round(sec/60);return m<1?'dưới 1':String(m)};
+  const t=new Date(),dd=t.getDate()+'/'+(t.getMonth()+1)+'/'+t.getFullYear();
+  const L=[];
+  L.push((S.name||'Bạn nhỏ')+' chơi game-học "Family Detectives" ngày '+dd+', mức '+LVV[S.level]+'.');
+  L.push('⏱ Chơi khoảng '+fm(run.active/1000)+' phút (chỉ tính lúc bé thật sự bấm chơi, không tính lúc để máy đứng).');
+  const hard=[];
+  ['m1','m2','m3','m4'].forEach((id,ix)=>{
+    const d=run.doors[id],nm='Cửa '+(ix+1)+' '+DN[id];
+    if(!d||(!run.done[id]&&!d.n&&!d.miss&&!d.hints)){L.push('• '+nm+': chưa vào');return}
+    L.push('• '+nm+': '+(run.done[id]?'xong':'đang dở '+Math.min(d.n,d.tot)+'/'+d.tot)+', '+fm(d.sec)+' phút, thử lại '+d.miss+' lần, xin gợi ý '+d.hints+' lần');
+    Object.keys(d.items).forEach(k=>hard.push([k,d.items[k],ix+1]))});
+  hard.sort((a,b)=>b[1]-a[1]);
+  const top=hard.filter(x=>x[1]>=2).slice(0,4);
+  L.push(top.length?'⚠️ Chỗ bé vướng nhất: '+top.map(x=>x[0]+' ('+x[1]+' lần, cửa '+x[2]+')').join('; ')+'.':'Chưa thấy chỗ nào bé vướng rõ.');
+  L.push('Tổng: thử lại '+run.retries+', xin gợi ý '+run.hints+', bấm "Why?" '+run.whys+'. 3 hơi thở: '+(run.breaths===3?'có':'chưa')+'. Chú thích tiếng Việt: '+(S.vi?'đang bật':'đang tắt')+'.');
+  L.push('Châu ngọc mở: '+(Object.keys(run.gem).map(k=>GEMS[k].vn).join(', ')||'chưa có')+'.');
+  L.push('Kể lại cho gấu bông: '+(run.recorded?'có thu âm (bé gửi file riêng nếu muốn)':'chưa thu'));
+  return L.join('\n')}
+async function copySum(box){const tx=buildSummary();box.textContent=tx;box.style.display='block';try{await navigator.clipboard.writeText(tx);toast('Đã chép. Dán vào Zalo gửi cô nhé.')}catch(e){toast('Chọn chữ rồi chép tay giúp nhé.')}}
+function solved(st){if(st.miss>0)gain('ben');if(st.hinted)gain('thich');const d=dr();if(d)d.n++}
 function finishMission(id,title){
   run.done[id]=true;S.done[id]=true;save();sfx.chime();
   go('fin','Well done!');
@@ -375,6 +404,8 @@ function hub(){
   const lvBox=h('div',{class:'pills'});const drawLv=()=>{lvBox.innerHTML='';LV.forEach((n,i)=>lvBox.append(h('button',{class:'pill'+(S.level===i?' sel':''),onclick:()=>{if(S.level!==i){setLevel(i);if(run.started)gain('thich');sfx.pop();drawLv()}}},n,h('small',{class:'vig'},LVV[i]))))};drawLv();
   app.append(h('div',{class:'card',style:'margin-top:14px'},h('b',{},'Level',V('Mức chơi')),lvBox,h('p',{class:'note'},'Change level for the next door. '+LVD[S.level],V(LVDV[S.level]))));
   app.append(h('div',{class:'row'},h('button',{class:'btn'+(allDone?' sun':' ghost'),onclick:finale},'🏁 Finish and get gems',V('Kết thúc và nhận châu ngọc'))));
+  const sbox=h('div',{class:'pre',style:'display:none'},'');
+  app.append(h('div',{class:'row'},h('button',{class:'btn ghost small',onclick:()=>copySum(sbox)},'📋 Copy summary for teacher',V('Chép tóm tắt gửi cô'))),sbox);
 }
 const BAND={m1:'#fff1c9',m2:'#e1f1ff',m3:'#efe3ff',m4:'#dff6e4'};
 
@@ -399,7 +430,7 @@ function treeSvg(showRole){
 }
 function m1(){
   go('m1','Who is it?');
-  const order=shuffle(FAMW),N=order.length;let i=0;
+  const order=shuffle(FAMW),N=order.length;startDoor('m1',N);let i=0;
   const wrap=h('div');app.append(wrap);
   const next=()=>{
     if(i>=N){finishMission('m1','Who is it?');return}
@@ -408,7 +439,7 @@ function m1(){
     const ow=owl("Listen. Tap the right person in Rosy's family.",'Nghe rồi chạm vào đúng người trong gia đình Rosy.');
     const wordEl=h('div',{class:'word'},S.level===0?w:'🎧 ?');
     const viEl=h('div',{class:'vi'},S.level===0?'Find '+phr:'');
-    const hint=h('button',{class:'btn ghost small',onclick:()=>{st.hinted=true;run.hints++;wordEl.textContent=w;viEl.textContent='= '+vi;sfx.pop()}},'💡 Hint',V('Xin gợi ý'));
+    const hint=h('button',{class:'btn ghost small',onclick:()=>{st.hinted=true;bumpHint(w);wordEl.textContent=w;viEl.textContent='= '+vi;sfx.pop()}},'💡 Hint',V('Xin gợi ý'));
     const stage=h('div',{class:'stage',html:treeSvg(S.level===0)});
     wrap.append(dots(N,i),ow,h('div',{class:'card'},h('div',{class:'say'},h('button',{class:'sbtn',onclick:()=>say('Find '+phr),'aria-label':'Listen'},'🔊'),h('div',{},wordEl,viEl),hint),stage));
     later(()=>say('Find '+phr),400);
@@ -416,7 +447,7 @@ function m1(){
     stage.querySelectorAll('.pp').forEach(el=>el.addEventListener('click',()=>{
       const k=el.dataset.k;
       if(k===who){sfx.chime();el.classList.add('ok');wordEl.textContent=w;viEl.textContent='= '+vi;ow.say('Yes! That is '+phr+'. Say it out loud: '+w+'!','Đúng người rồi! "'+w+'" nghĩa là '+vi+'. Nói to theo mình nhé.');say(phr);solved(st);i++;later(next,S.level===2?3200:2400)}
-      else{sfx.soft();st.miss++;run.retries++;el.classList.remove('no');void el.getBBox;el.classList.add('no');
+      else{sfx.soft();st.miss++;bumpMiss(w);el.classList.remove('no');void el.getBBox;el.classList.add('no');
         if(st.miss>=2){st.hinted=true;viEl.textContent='= '+vi;ow.say('Try again. Hint: this word means "'+vi+'".','Thử lại nhé. Gợi ý nhỏ: từ này nghĩa là '+vi+'.')}else ow.say('Hmm… listen again 🔊','Nghe lại một lần nữa nhé.')}
     }));
     window.__dbg={m:'m1',ans:who,w};
@@ -433,7 +464,7 @@ function m2(){
   go('m2','Hair and eyes');
   const gs=groupsFor(S.level);
   let keys=shuffle(Object.keys(CAST));if(S.level===2){keys=keys.filter(k=>k!=='tim');keys.unshift('tim')}
-  const rounds=[{k:'build'},{k:'build'},{k:'build'},{k:'say'},{k:'say'}].map((r,n)=>Object.assign(r,{key:keys[n]}));let i=0;
+  const rounds=[{k:'build'},{k:'build'},{k:'build'},{k:'say'},{k:'say'}].map((r,n)=>Object.assign(r,{key:keys[n]}));startDoor('m2',rounds.length);let i=0;
   const wrap=h('div');app.append(wrap);
   const targetOf=key=>{const c=CAST[key];return {key,len:c.hair[0],sty:c.hair[1],col:c.hair[2],eyes:c.eyes||'brown',sex:c.sex}};
   const next=()=>{
@@ -463,12 +494,12 @@ function m2(){
       const pnOk=r.k!=='say'||sel.pn===PN(t.sex);
       if(!miss.length&&pnOk){sfx.chime();const s=descEn(t,gs);ow.say((r.k==='build'?'It matches! ':'Your sentence is clear! ')+'Say it out loud.',(r.k==='build'?'Khớp rồi! Mặt này đúng như được tả. ':'Câu của bạn rất rõ. ')+'Nói to câu này nhé.');sentEl.textContent=s;say('This is '+WHO[r.key]+'. '+s);solved(st);
         checkBtn.disabled=true;i++;later(next,S.level===2?3800:3000)}
-      else{st.miss++;run.retries++;sfx.soft();
+      else{st.miss++;bumpMiss(miss.length?GR[miss[0]].t[0]:'Boy or girl?');sfx.soft();
         if(st.miss>=2){const g=miss[0]||'pn';if(gEls[g]){gEls[g].classList.remove('glow');void gEls[g].offsetWidth;gEls[g].classList.add('glow')}ow.say('Nearly! Look again at: '+(miss[0]?GR[miss[0]].ask:'boy or girl')+'.','Gần được rồi. Thử xem lại phần: '+(miss[0]?GR[miss[0]].t[1].toLowerCase():'bạn nam hay bạn nữ')+'.')}
         else ow.say(r.k==='build'?'Not yet. Listen again 🔊 and change it.':'Not matching the picture yet. Look carefully and change it.',r.k==='build'?'Chưa khớp lắm. Bấm 🔊 nghe lại rồi sửa nhé.':'Chưa khớp với hình. Nhìn kỹ lại rồi sửa nhé.')}
     };
     const checkBtn=h('button',{class:'btn sun',onclick:check},'Check 🔍',V('Kiểm tra'));
-    const hintBtn=h('button',{class:'btn ghost small',onclick:()=>{st.hinted=true;run.hints++;sfx.pop();if(r.k==='build'){drawSent();ow.say('Hint: read the sentence on the screen.','Gợi ý: '+descVi(t,gs))}else ow.say("Hint: it's a "+(t.sex==='m'?'boy, so say He\'s.':'girl, so say She\'s.'),'Gợi ý: đây là '+(t.sex==='m'?'bạn nam, dùng He\'s. ':'bạn nữ, dùng She\'s. ')+descVi(t,gs))}},'💡 Hint',V('Xin gợi ý'));
+    const hintBtn=h('button',{class:'btn ghost small',onclick:()=>{st.hinted=true;bumpHint(lbl(r.key));sfx.pop();if(r.k==='build'){drawSent();ow.say('Hint: read the sentence on the screen.','Gợi ý: '+descVi(t,gs))}else ow.say("Hint: it's a "+(t.sex==='m'?'boy, so say He\'s.':'girl, so say She\'s.'),'Gợi ý: đây là '+(t.sex==='m'?'bạn nam, dùng He\'s. ':'bạn nữ, dùng She\'s. ')+descVi(t,gs))}},'💡 Hint',V('Xin gợi ý'));
     const top=r.k==='build'?h('div',{class:'say'},h('button',{class:'sbtn',onclick:speak,'aria-label':'Listen'},'🔊'),hintBtn):h('div',{class:'say'},h('div',{class:'vi'},'This is '+WHO[r.key]+'.'),hintBtn);
     wrap.append(dots(rounds.length,i),ow,h('div',{class:'card'},top,h('div',{class:'cap'},WHO[r.key]),faceBox,sentEl,groups,h('div',{class:'row'},checkBtn)));
     face();drawSent();
@@ -486,7 +517,7 @@ function clue(k){const c=CAST[k],[l,s,co]=c.hair;return 'This is '+WHO[k]+'. '+P
 function hairLine(k){const c=CAST[k],[l,s,co]=c.hair;return PN(c.sex)+' got '+l+' '+s+' '+co+' hair.'}
 function m3(){
   go('m3','Family detective');
-  const six=shuffle(Object.keys(CAST)).slice(0,6),order=shuffle(six),N=order.length;let i=0;const wrap=h('div');app.append(wrap);
+  const six=shuffle(Object.keys(CAST)).slice(0,6),order=shuffle(six),N=order.length;startDoor('m3',N);let i=0;const wrap=h('div');app.append(wrap);
   const lay=shuffle(six);
   const next=()=>{
     if(i>=N){finishMission('m3','Family detective');return}
@@ -502,11 +533,11 @@ function m3(){
     const card=h('div',{class:'card'});
     if(forward){
       const txt=h('div',{class:'sentence',style:'font-size:18px'},S.level===0?clue(k):'🎧 …');
-      const hint=h('button',{class:'btn ghost small',onclick:()=>{st.hinted=true;run.hints++;txt.textContent=clue(k);ow.say('Hint: read the clue on the screen.','Gợi ý: '+VI[c.hair[0]]+', '+VI[c.hair[1]]+', màu '+VI[c.hair[2]]+'.');sfx.pop()}},'💡 Hint',V('Xin gợi ý'));
+      const hint=h('button',{class:'btn ghost small',onclick:()=>{st.hinted=true;bumpHint(lbl(k));txt.textContent=clue(k);ow.say('Hint: read the clue on the screen.','Gợi ý: '+VI[c.hair[0]]+', '+VI[c.hair[1]]+', màu '+VI[c.hair[2]]+'.');sfx.pop()}},'💡 Hint',V('Xin gợi ý'));
       card.append(h('div',{class:'say'},h('button',{class:'sbtn',onclick:()=>say(clue(k)),'aria-label':'Listen'},'🔊'),hint),txt,stage);
       stage.querySelectorAll('.pp').forEach(el=>el.addEventListener('click',()=>{
         if(el.dataset.k===k){sfx.chime();el.classList.add('ok');txt.textContent=clue(k);ow.say('You found them! Say it out loud.','Bắt được rồi! Nói to theo mình nhé.');say(clue(k));solved(st);i++;later(next,2800)}
-        else{sfx.soft();st.miss++;run.retries++;el.classList.remove('no');void el.getBBox;el.classList.add('no');ow.say(st.miss>=2?'Try again. Hint: '+c.hair[0]+', '+c.hair[1]+', '+c.hair[2]+'.':'Hmm… listen to the clue again 🔊',st.miss>=2?'Thử lại nhé. Gợi ý nhỏ: '+VI[c.hair[0]]+', '+VI[c.hair[1]]+', màu '+VI[c.hair[2]]+'.':'Nghe manh mối một lần nữa nhé.');if(st.miss>=2)st.hinted=true}
+        else{sfx.soft();st.miss++;bumpMiss(lbl(k));el.classList.remove('no');void el.getBBox;el.classList.add('no');ow.say(st.miss>=2?'Try again. Hint: '+c.hair[0]+', '+c.hair[1]+', '+c.hair[2]+'.':'Hmm… listen to the clue again 🔊',st.miss>=2?'Thử lại nhé. Gợi ý nhỏ: '+VI[c.hair[0]]+', '+VI[c.hair[1]]+', màu '+VI[c.hair[2]]+'.':'Nghe manh mối một lần nữa nhé.');if(st.miss>=2)st.hinted=true}
       }));
       later(()=>say(clue(k)),400);
     }else{
@@ -520,7 +551,7 @@ function m3(){
       opts.forEach(o=>box.append(h('button',{class:'opt',onclick:ev=>{
         const b=ev.currentTarget;
         if(o===hairLine(k)){sfx.chime();b.classList.add('ok');ow.say('Right person, right sentence! Say it out loud.','Đúng người, đúng câu! Nói to theo mình.');say(clue(k));solved(st);i++;later(next,3000)}
-        else{sfx.soft();st.miss++;run.retries++;b.classList.remove('no');void b.offsetWidth;b.classList.add('no');ow.say('Hmm… look at their hair again.','Hmm… nhìn lại tóc của người đó nhé.')}}},h('span',{class:'mini',onclick:e=>{e.stopPropagation();say(o)}},'🔊'),o)));
+        else{sfx.soft();st.miss++;bumpMiss(lbl(k));b.classList.remove('no');void b.offsetWidth;b.classList.add('no');ow.say('Hmm… look at their hair again.','Hmm… nhìn lại tóc của người đó nhé.')}}},h('span',{class:'mini',onclick:e=>{e.stopPropagation();say(o)}},'🔊'),o)));
       card.append(h('div',{class:'cap'},'Who is flashing? 👀'),stage,box);
     }
     wrap.append(dots(N,i),ow,card);
@@ -567,21 +598,21 @@ function scene(r,lifted){
 function m4(){
   go('m4',"Where's Billy?");
   const base=[{who:'billy',under:true},{who:'tim',under:false},{who:'rosy',under:true},{who:'billy',under:false},{who:'tim',under:true},{who:'rosy',under:false}];
-  const rounds=shuffle(base),N=rounds.length;let i=0;const wrap=h('div');app.append(wrap);
+  const rounds=shuffle(base),N=rounds.length;startDoor('m4',N);let i=0;const wrap=h('div');app.append(wrap);
   const next=()=>{
     if(i>=N){finishMission('m4',"Where's Billy?");return}
     const r=rounds[i],pet=HIDERS[r.who],st={miss:0,hinted:false};wrap.innerHTML='';let lifted=false;
     const q="Where's "+pet.n+"? Is "+pet.pn+" under the bed?";
     const ow=owl("Listen to the question. Tap the bed to look under it. Then answer.",'Nghe câu hỏi, chạm vào giường để nhìn xuống gầm, rồi trả lời.');
     const txt=h('div',{class:'sentence',style:'font-size:18px'},S.level===0?q:'🎧 …');
-    const hint=h('button',{class:'btn ghost small',onclick:()=>{st.hinted=true;run.hints++;txt.textContent=q;ow.say('Hint: read the question. "Under the bed" is the space under the bed.','Gợi ý: '+pet.n+(pet.pn==='he'?' là bạn nam, dùng he / is':' là bạn nữ, dùng she / is')+'. "Under the bed" là "dưới gầm giường".');sfx.pop()}},'💡 Hint',V('Xin gợi ý'));
+    const hint=h('button',{class:'btn ghost small',onclick:()=>{st.hinted=true;bumpHint('Is he/she under the bed?');txt.textContent=q;ow.say('Hint: read the question. "Under the bed" is the space under the bed.','Gợi ý: '+pet.n+(pet.pn==='he'?' là bạn nam, dùng he / is':' là bạn nữ, dùng she / is')+'. "Under the bed" là "dưới gầm giường".');sfx.pop()}},'💡 Hint',V('Xin gợi ý'));
     const stage=h('div',{class:'stage',html:scene(r,false)});
     const ans=h('div',{class:'opts',style:'display:none'});
     const yes='Yes, '+pet.pn+' is.',no='No, '+pet.pn+" isn't.";
     [yes,no].forEach(a=>ans.append(h('button',{class:'opt',onclick:ev=>{
       const b=ev.currentTarget,right=(a===yes)===r.under;
       if(right){sfx.chime();b.classList.add('ok');say(a);ow.say(r.under?pet.n+' is under the bed!':'No, '+pet.pn+" isn't. "+(pet.pn==='he'?"He's":"She's")+' in the toy box with the teddy bears!',r.under?pet.n+' đang ở dưới gầm giường!':pet.n+' không ở dưới gầm, đang trốn trong hộp đồ chơi cùng các bạn gấu bông.');solved(st);i++;later(next,2800)}
-      else{sfx.soft();st.miss++;run.retries++;b.classList.remove('no');void b.offsetWidth;b.classList.add('no');ow.say('Hmm… look under the bed again.','Hmm… nhìn lại gầm giường một lần nữa nhé.');lifted=true;stage.classList.add('lifted')}}},h('span',{class:'mini'},'🔊'),a)));
+      else{sfx.soft();st.miss++;bumpMiss('Is he/she under the bed? Yes/No');b.classList.remove('no');void b.offsetWidth;b.classList.add('no');ow.say('Hmm… look under the bed again.','Hmm… nhìn lại gầm giường một lần nữa nhé.');lifted=true;stage.classList.add('lifted')}}},h('span',{class:'mini'},'🔊'),a)));
     stage.addEventListener('click',()=>{if(lifted)return;lifted=true;sfx.pop();stage.classList.add('lifted');ans.style.display='grid';ow.say('Look under the bed, then answer.','Nhìn gầm giường rồi trả lời nhé.')});
     wrap.append(dots(N,i),ow,h('div',{class:'card'},h('div',{class:'say'},h('button',{class:'sbtn',onclick:()=>say(q),'aria-label':'Listen'},'🔊'),hint),txt,h('p',{class:'note',style:'text-align:center'},'👆 Tap the bed to look under it',V('Chạm vào giường để nhìn xuống gầm')),stage,ans));
     if(i===0)wrap.append(whyChip('"Is he…?" → "Yes, he is" or "No, he isn\'t"?','Câu hỏi bắt đầu bằng "Is", nên trả lời cũng dùng chữ "is": "Yes, he is." hoặc "No, he isn\'t." (isn\'t là is not). Bạn nam dùng "he", bạn nữ dùng "she".'));
@@ -608,7 +639,7 @@ function finale(){
   const bStart=h('button',{class:'btn small',onclick:startRec},'⏺ Record');
   const bStop=h('button',{class:'btn small ghost',disabled:'disabled',onclick:()=>{try{mr.stop()}catch(e){}}},'⏹ Stop');
   async function startRec(){
-    try{const st=await navigator.mediaDevices.getUserMedia({audio:true});mr=new MediaRecorder(st);recChunks=[];
+    try{const st=await navigator.mediaDevices.getUserMedia({audio:true});mr=new MediaRecorder(st);run.recorded=true;recChunks=[];
       mr.ondataavailable=e=>recChunks.push(e.data);
       mr.onstop=()=>{st.getTracks().forEach(t=>t.stop());const type=mr.mimeType||'audio/webm';const blob=new Blob(recChunks,{type});if(recUrl)URL.revokeObjectURL(recUrl);recUrl=URL.createObjectURL(blob);player.src=recUrl;player.style.display='block';dl.href=recUrl;dl.download='ghi-am-'+(S.name||'ban-nho').replace(/[^\p{L}\p{N}]+/gu,'-')+(/mp4|aac/.test(type)?'.m4a':'.webm');dl.style.display='inline-flex';status.textContent='Done! Listen to yourself, or save the file and send it to your teacher on Zalo.';bStart.disabled=false;bStop.disabled=true};
       mr.start();bStart.disabled=true;bStop.disabled=false;status.textContent='Recording… speak slowly and clearly.'}
@@ -622,7 +653,7 @@ function finale(){
     h('p',{},'Take a sheet of A4 paper and draw your family. Under each person write: "This is my ___. He\'s/She\'s got ___ hair." Show your drawing to the camera in the next class!',V('Lấy giấy A4, vẽ gia đình của bạn. Dưới mỗi người viết câu mẫu. Buổi học tới, giơ bức vẽ lên camera cho cô và các bạn xem nhé.'))));
   app.append(h('div',{class:'card'},h('h2',{},'👨‍👩‍👧 Dành cho bố mẹ'),
     h('ul',{},h('li',{},'Hỏi con: "Vì sao tiếng Anh chỉ có một từ aunt?" để con tự kể lại điều đã đọc.'),h('li',{},'Mỗi ngày chơi lại 5 đến 10 phút cùng con thì tốt hơn một lần dài.'),h('li',{},'Game dùng tiếng Anh là chính để con nghe và đọc nhiều tiếng Anh. Tiếng Việt chỉ là chú thích khi con cần (nút "VI"). Con càng ít cần bật "VI" thì càng tốt.'),h('li',{},'Đừng sửa phát âm ngay. Chỉ nhắc lại câu đúng một lần, bằng giọng nhẹ.'))));
-  const sum=()=>{const dn=['m1','m2','m3','m4'].filter(k=>run.done[k]).length;return (S.name||'Bạn nhỏ')+' vừa chơi game-học "Family Detectives" (mức '+LVV[S.level]+').\nHoàn thành '+dn+'/4 cửa. Thử lại '+run.retries+' lần, xin gợi ý '+run.hints+' lần, bấm "Why?" '+run.whys+' lần, 3 hơi thở: '+(run.breaths===3?'có':'chưa')+', chú thích tiếng Việt: '+(S.vi?'đang bật':'đang tắt')+'.\nChâu ngọc mở: '+(Object.keys(run.gem).map(k=>GEMS[k].vn).join(', ')||'chưa có')+'.'};
+  const sum=buildSummary;
   const co=h('div',{class:'pre',style:'display:none'},'');
   app.append(h('div',{class:'card'},h('h2',{},'📋 Dành cho cô và bố mẹ'),h('p',{class:'note'},'Không phải điểm, chỉ là vài nét để cô nắm bé đã chơi thế nào.'),h('div',{class:'row'},h('button',{class:'btn ghost small',onclick:()=>{co.textContent=sum();co.style.display='block'}},'Xem tóm tắt'),h('button',{class:'btn ghost small',onclick:async()=>{co.textContent=sum();co.style.display='block';try{await navigator.clipboard.writeText(sum());toast('Đã chép. Dán vào Zalo gửi cô nhé.')}catch(e){toast('Chọn chữ rồi chép tay giúp nhé.')}}},'Chép để gửi cô')),co));
   app.append(h('div',{class:'row'},h('button',{class:'btn',onclick:hub},'🏡 Back to the garden',V('Về vườn')),h('button',{class:'btn ghost',onclick:()=>{run=newRun();run.started=true;gemBar();hub()}},'🔁 Play again',V('Chơi lại từ đầu'))));
